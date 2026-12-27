@@ -1,0 +1,15 @@
+{
+  "name": "jit-tube",
+  "version": "1.0.0",
+  "description": "JIT TUBE - Ad-free UI YouTube clone with Video/Audio-Only mode, Background Playback & PWA support",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "qrcode": "^1.5.4",
+    "youtubei.js": "^18.3.0"
+  }
+}

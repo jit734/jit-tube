@@ -1,0 +1,13 @@
+<resources>
+    <color name="bg_primary">#0F0F0F</color>
+    <color name="bg_elevated">#1A1A1A</color>
+    <color name="bg_card">#212121</color>
+    <color name="bg_chip">#272727</color>
+    <color name="text_primary">#F1F1F1</color>
+    <color name="text_secondary">#AAAAAA</color>
+    <color name="border_color">#303030</color>
+    <color name="accent_red">#FF0033</color>
+    <color name="accent_red_soft">#33FF0033</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>
