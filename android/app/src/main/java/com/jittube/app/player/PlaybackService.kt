@@ -121,7 +121,6 @@ class PlaybackService : MediaSessionService() {
         instance = this
 
         val dataSourceFactory = OkHttpDataSource.Factory(OkHttpDownloader.getInstance().client)
-            .setUserAgent(YouTubeRepository.iosUserAgent)
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(10_000, 40_000, 400, 1_000)
@@ -342,7 +341,6 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         val dsFactory = OkHttpDataSource.Factory(OkHttpDownloader.getInstance().client)
-            .setUserAgent(YouTubeRepository.iosUserAgent)
 
         val chosenAudio = audioStream
             ?: details.audioStreams.getOrNull(PlayerStore.selectedAudioIndex)

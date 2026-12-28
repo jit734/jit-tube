@@ -464,11 +464,16 @@ object YouTubeRepository {
                 for (i in 0 until muxed.length()) muxed.optJSONObject(i)?.let { processFormat(it, true) }
             }
 
-            audioList.sortByDescending { it.bitrateKbps }
-            val dedupedVideo = videoList
+            audioList.sortWith(
+                compareByDescending<MediaStreamOption> { it.mimeType.contains("mp4a.40.2", ignoreCase = true) }
+                    .thenByDescending { it.bitrateKbps }
+            )
+            // Prefer H.264 (avc1) strictly for guaranteed hardware decoding on all Android phones
+            val h264Only = videoList.filter { it.mimeType.contains("avc1", ignoreCase = true) }
+            val videoPool = if (h264Only.isNotEmpty()) h264Only else videoList.filterNot { it.mimeType.contains("av01", ignoreCase = true) }.ifEmpty { videoList }
+            val dedupedVideo = videoPool
                 .sortedWith(
                     compareByDescending<MediaStreamOption> { it.height }
-                        .thenByDescending { it.mimeType.contains("avc1", ignoreCase = true) }
                         .thenByDescending { it.bitrateKbps }
                 )
                 .distinctBy { it.height }

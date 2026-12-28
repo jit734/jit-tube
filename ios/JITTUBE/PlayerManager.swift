@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import MediaPlayer
+import Combine
 import UIKit
 
 @MainActor
@@ -27,11 +28,16 @@ final class PlayerManager: ObservableObject {
 
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    private var statusCancellable: AnyCancellable?
     private var syncTimer: Timer?
 
     init() {
         configureAudioSession()
         configureRemoteCommands()
+        audioPlayer.volume = 1.0
+        audioPlayer.isMuted = false
+        audioPlayer.automaticallyWaitsToMinimizeStalling = true
+        videoPlayer.volume = 0.0
         videoPlayer.isMuted = true
         videoPlayer.automaticallyWaitsToMinimizeStalling = false
 
@@ -41,9 +47,16 @@ final class PlayerManager: ObservableObject {
         ) { [weak self] time in
             Task { @MainActor in
                 guard let self else { return }
-                self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                let secs = time.seconds
+                if secs.isFinite && secs >= 0 {
+                    self.currentTime = secs
+                }
                 if let dur = self.audioPlayer.currentItem?.duration.seconds, dur.isFinite, dur > 0 {
                     self.duration = dur
+                }
+                let actuallyPlaying = self.audioPlayer.timeControlStatus == .playing
+                if actuallyPlaying != self.isPlaying && !self.isLoading {
+                    self.isPlaying = actuallyPlaying
                 }
                 self.updateNowPlaying()
             }
@@ -70,10 +83,10 @@ final class PlayerManager: ObservableObject {
     private func configureAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
+            try session.setCategory(.playback, mode: .moviePlayback, options: [])
             try session.setActive(true)
         } catch {
-            print("AVAudioSession error:", error)
+            print("AVAudioSession error:", error.localizedDescription)
         }
     }
 
@@ -105,14 +118,22 @@ final class PlayerManager: ObservableObject {
     }
 
     private func startSyncTimer() {
-        syncTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        syncTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, !self.isAudioOnly, self.isPlaying else { return }
+                guard let self, !self.isAudioOnly, self.audioPlayer.timeControlStatus == .playing else { return }
                 let aTime = self.audioPlayer.currentTime().seconds
                 let vTime = self.videoPlayer.currentTime().seconds
                 guard aTime.isFinite, vTime.isFinite else { return }
-                if abs(aTime - vTime) > 0.35 {
-                    self.videoPlayer.seek(to: CMTime(seconds: aTime, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                if abs(aTime - vTime) > 0.4 {
+                    self.videoPlayer.seek(
+                        to: CMTime(seconds: aTime, preferredTimescale: 600),
+                        toleranceBefore: .zero,
+                        toleranceAfter: .zero
+                    )
+                }
+                if self.videoPlayer.rate == 0 {
+                    self.videoPlayer.play()
+                    self.videoPlayer.rate = self.playbackRate
                 }
             }
         }
@@ -154,7 +175,16 @@ final class PlayerManager: ObservableObject {
         play(item: queue[queueIndex])
     }
 
+    private func makePlayerItem(urlString: String) -> AVPlayerItem? {
+        guard let url = URL(string: urlString) else { return nil }
+        // IMPORTANT: Do NOT set custom User-Agent in AVURLAssetHTTPHeaderFieldsKey!
+        // iOS AVPlayer blocks/breaks on overridden User-Agent headers, and
+        // googlevideo.com streams play cleanly (HTTP 206) without it.
+        return AVPlayerItem(url: url)
+    }
+
     func play(item: VideoItem, audioOnly: Bool? = nil) {
+        configureAudioSession()
         currentItem = item
         if let audioOnly { isAudioOnly = audioOnly }
         errorMessage = nil
@@ -167,35 +197,80 @@ final class PlayerManager: ObservableObject {
                 self.currentDetail = detail
                 self.duration = detail.durationSeconds
 
-                let bestAudio = detail.audioOptions.first
-                let defaultVideo = detail.videoOptions.first(where: { $0.height == 720 })
-                    ?? detail.videoOptions.first(where: { $0.height <= 720 })
-                    ?? detail.videoOptions.last
+                // Prefer standard AAC (itag 140) for guaranteed iOS hardware playback
+                let bestAudio = detail.audioOptions.first(where: { $0.itag == 140 })
+                    ?? detail.audioOptions.first
+
+                // Prefer H.264 (avc1) for guaranteed iOS hardware decoding
+                let h264Videos = detail.videoOptions.filter { $0.mimeType.contains("avc1") }
+                let videoPool = h264Videos.isEmpty ? detail.videoOptions : h264Videos
+                let defaultVideo = videoPool.first(where: { $0.height == 720 })
+                    ?? videoPool.first(where: { $0.height <= 720 })
+                    ?? videoPool.last
 
                 self.selectedAudioOption = bestAudio
                 self.selectedVideoOption = defaultVideo
 
-                if let audioOpt = bestAudio, let aURL = URL(string: audioOpt.url) {
-                    let aAsset = AVURLAsset(url: aURL, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTubeService.iosUserAgent]])
-                    self.audioPlayer.replaceCurrentItem(with: AVPlayerItem(asset: aAsset))
-                } else if let hls = detail.hlsURL, let hURL = URL(string: hls) {
-                    self.audioPlayer.replaceCurrentItem(with: AVPlayerItem(url: hURL))
+                let audioItem: AVPlayerItem?
+                if let audioOpt = bestAudio {
+                    audioItem = makePlayerItem(urlString: audioOpt.url)
+                } else if let hls = detail.hlsURL {
+                    audioItem = makePlayerItem(urlString: hls)
+                } else {
+                    audioItem = nil
                 }
 
-                if !self.isAudioOnly, let vOpt = defaultVideo, let vURL = URL(string: vOpt.url) {
-                    let vAsset = AVURLAsset(url: vURL, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTubeService.iosUserAgent]])
-                    self.videoPlayer.replaceCurrentItem(with: AVPlayerItem(asset: vAsset))
+                guard let readyAudio = audioItem else {
+                    self.isLoading = false
+                    self.errorMessage = "No playable audio stream found for this video."
+                    return
+                }
+
+                self.statusCancellable?.cancel()
+                self.statusCancellable = readyAudio.publisher(for: \.status)
+                    .receive(on: DispatchQueue.main)
+                    .sink { [weak self] status in
+                        guard let self else { return }
+                        if status == .readyToPlay {
+                            self.isLoading = false
+                            self.audioPlayer.play()
+                            if self.playbackRate != 1.0 {
+                                self.audioPlayer.rate = self.playbackRate
+                            }
+                            if !self.isAudioOnly {
+                                self.videoPlayer.play()
+                                if self.playbackRate != 1.0 {
+                                    self.videoPlayer.rate = self.playbackRate
+                                }
+                            }
+                            self.isPlaying = true
+                            self.updateNowPlaying(loadArtwork: true)
+                        } else if status == .failed {
+                            self.isLoading = false
+                            self.isPlaying = false
+                            self.errorMessage = readyAudio.error?.localizedDescription ?? "Playback failed on iOS AVPlayer."
+                        }
+                    }
+
+                self.audioPlayer.replaceCurrentItem(with: readyAudio)
+                self.audioPlayer.volume = 1.0
+                self.audioPlayer.isMuted = false
+
+                if !self.isAudioOnly, let vOpt = defaultVideo, let vItem = makePlayerItem(urlString: vOpt.url) {
+                    self.videoPlayer.replaceCurrentItem(with: vItem)
+                    self.videoPlayer.isMuted = true
+                    self.videoPlayer.play()
                 } else {
                     self.videoPlayer.replaceCurrentItem(with: nil)
                 }
 
-                self.audioPlayer.rate = self.playbackRate
-                self.videoPlayer.rate = self.isAudioOnly ? 0 : self.playbackRate
+                // Trigger playback immediately (observer ensures rate stays synced once ready)
+                self.audioPlayer.play()
                 self.isPlaying = true
-                self.isLoading = false
                 self.updateNowPlaying(loadArtwork: true)
             } catch {
                 self.isLoading = false
+                self.isPlaying = false
                 self.errorMessage = error.localizedDescription
             }
         }
@@ -206,11 +281,18 @@ final class PlayerManager: ObservableObject {
     }
 
     func resume() {
-        audioPlayer.rate = playbackRate
+        configureAudioSession()
+        audioPlayer.play()
+        if playbackRate != 1.0 {
+            audioPlayer.rate = playbackRate
+        }
         if !isAudioOnly {
             let t = audioPlayer.currentTime()
             videoPlayer.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
-            videoPlayer.rate = playbackRate
+            videoPlayer.play()
+            if playbackRate != 1.0 {
+                videoPlayer.rate = playbackRate
+            }
         }
         isPlaying = true
         updateNowPlaying()
@@ -241,13 +323,20 @@ final class PlayerManager: ObservableObject {
         if enabled {
             videoPlayer.pause()
             videoPlayer.replaceCurrentItem(with: nil)
-        } else if let vOpt = selectedVideoOption ?? currentDetail?.videoOptions.first(where: { $0.height <= 720 }),
-                  let vURL = URL(string: vOpt.url) {
-            selectedVideoOption = vOpt
-            let vAsset = AVURLAsset(url: vURL, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTubeService.iosUserAgent]])
-            videoPlayer.replaceCurrentItem(with: AVPlayerItem(asset: vAsset))
-            videoPlayer.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
-            if isPlaying { videoPlayer.rate = playbackRate }
+        } else {
+            let h264 = currentDetail?.videoOptions.filter { $0.mimeType.contains("avc1") } ?? []
+            let pool = h264.isEmpty ? (currentDetail?.videoOptions ?? []) : h264
+            if let vOpt = selectedVideoOption ?? pool.first(where: { $0.height <= 720 }) ?? pool.last,
+               let vItem = makePlayerItem(urlString: vOpt.url) {
+                selectedVideoOption = vOpt
+                videoPlayer.replaceCurrentItem(with: vItem)
+                videoPlayer.isMuted = true
+                videoPlayer.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
+                if isPlaying {
+                    videoPlayer.play()
+                    if playbackRate != 1.0 { videoPlayer.rate = playbackRate }
+                }
+            }
         }
     }
 
@@ -255,22 +344,27 @@ final class PlayerManager: ObservableObject {
         isAudioOnly = false
         selectedVideoOption = opt
         let t = audioPlayer.currentTime()
-        if let url = URL(string: opt.url) {
-            let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTubeService.iosUserAgent]])
-            videoPlayer.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+        if let vItem = makePlayerItem(urlString: opt.url) {
+            videoPlayer.replaceCurrentItem(with: vItem)
+            videoPlayer.isMuted = true
             videoPlayer.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
-            if isPlaying { videoPlayer.rate = playbackRate }
+            if isPlaying {
+                videoPlayer.play()
+                if playbackRate != 1.0 { videoPlayer.rate = playbackRate }
+            }
         }
     }
 
     func selectAudioOption(_ opt: StreamOption) {
         selectedAudioOption = opt
         let t = audioPlayer.currentTime()
-        if let url = URL(string: opt.url) {
-            let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": InnerTubeService.iosUserAgent]])
-            audioPlayer.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+        if let aItem = makePlayerItem(urlString: opt.url) {
+            audioPlayer.replaceCurrentItem(with: aItem)
             audioPlayer.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
-            if isPlaying { audioPlayer.rate = playbackRate }
+            if isPlaying {
+                audioPlayer.play()
+                if playbackRate != 1.0 { audioPlayer.rate = playbackRate }
+            }
         }
         setAudioOnly(true)
     }
@@ -286,6 +380,7 @@ final class PlayerManager: ObservableObject {
     }
 
     func stop() {
+        statusCancellable?.cancel()
         audioPlayer.pause()
         audioPlayer.replaceCurrentItem(with: nil)
         videoPlayer.pause()
