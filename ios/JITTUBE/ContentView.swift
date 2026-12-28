@@ -42,7 +42,7 @@ struct ContentView: View {
             if let item = player.currentItem {
                 miniPlayer(item: item)
                     .padding(.horizontal, 10)
-                    .padding(.bottom, 54)
+                    .padding(.bottom, 58)
             }
         }
         .preferredColorScheme(.dark)
@@ -92,29 +92,57 @@ struct ContentView: View {
                 .padding(.bottom, player.currentItem == nil ? 16 : 86)
             }
             .background(Color(red: 0.06, green: 0.06, blue: 0.06).ignoresSafeArea())
-            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 6) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(Color(red: 1, green: 0, blue: 0.2))
+                                .frame(width: 26, height: 18)
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        Text(title == "JIT TUBE" ? "JIT TUBE" : title)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(.white)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        voice.toggle { spoken in
-                            let q = spoken.replacingOccurrences(of: "play ", with: "", options: .caseInsensitive)
-                            searchText = q
-                            Task {
-                                await load(query: q)
-                                if let first = videos.first {
-                                    library.addHistory(first)
-                                    player.setQueue(items: videos, startAt: first)
-                                    player.play(item: first)
+                    HStack(spacing: 12) {
+                        Button {
+                            player.setAudioOnly(!player.isAudioOnly)
+                        } label: {
+                            Text(player.isAudioOnly ? "Audio" : "Video")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(player.isAudioOnly ? Color(red: 1, green: 0, blue: 0.2) : Color(white: 0.2))
+                                .foregroundStyle(.white)
+                                .clipShape(Capsule())
+                        }
+                        Button {
+                            voice.toggle { spoken in
+                                let q = spoken.replacingOccurrences(of: "play ", with: "", options: .caseInsensitive)
+                                searchText = q
+                                Task {
+                                    await load(query: q)
+                                    if let first = videos.first {
+                                        library.addHistory(first)
+                                        player.setQueue(items: videos, startAt: first)
+                                        player.play(item: first)
+                                    }
                                 }
                             }
+                        } label: {
+                            Image(systemName: voice.isListening ? "mic.fill" : "mic")
+                                .foregroundStyle(voice.isListening ? Color.red : Color.white)
                         }
-                    } label: {
-                        Image(systemName: voice.isListening ? "mic.fill" : "mic")
-                            .foregroundStyle(voice.isListening ? Color.red : Color.white)
                     }
                 }
             }
-            .searchable(text: $searchText, prompt: "Search songs, videos...")
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search songs, videos...")
             .onSubmit(of: .search) {
                 let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !q.isEmpty { Task { await load(query: q) } }
