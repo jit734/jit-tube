@@ -1,7 +1,7 @@
 {
-  "version": "1.2.0",
-  "versionCode": 3,
-  "announcement": "JIT TUBE v1.2.0 Online Update Live! Faster playback & smooth mode active.",
+  "version": "1.2.3",
+  "versionCode": 6,
+  "announcement": "JIT TUBE v1.2.3 Live! Full-screen iOS fix, background audio & mic ready.",
   "innertube": {
     "iosClientVersion": "20.11.6",
     "iosUserAgent": "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)",
