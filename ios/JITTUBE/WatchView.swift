@@ -48,7 +48,7 @@ struct WatchView: View {
                         if player.isAudioOnly {
                             audioStage
                         } else {
-                            VideoLayerView(player: player.videoPlayer)
+                            VideoLayerView(player: (player.currentDetail?.hlsURL?.isEmpty == false && player.videoPlayer.currentItem == nil) ? player.audioPlayer : player.videoPlayer)
                         }
 
                         if player.isLoading {

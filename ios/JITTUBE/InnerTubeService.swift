@@ -28,9 +28,50 @@ enum InnerTubeService {
         ("Sports", "cricket highlights india match")
     ]
 
-    static let iosUserAgent = "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)"
+    static let clientName = "VISIONOS"
+    static let clientVersion = "1.02"
+    static let iosUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+    private static var cachedVisitorData: String = ""
+    private static var visitorExpires: Date = .distantPast
     private static var searchCache: [String: (items: [VideoItem], expires: Date)] = [:]
     private static var detailCache: [String: (detail: VideoDetail, expires: Date)] = [:]
+
+    private static func fetchVisitorData(force: Bool = false) async -> String {
+        if !force && cachedVisitorData.count > 100 && visitorExpires > Date() {
+            return cachedVisitorData
+        }
+        guard let url = URL(string: "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false") else {
+            return cachedVisitorData
+        }
+        var req = URLRequest(url: url, timeoutInterval: 10)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(iosUserAgent, forHTTPHeaderField: "User-Agent")
+        let body: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": clientName,
+                    "clientVersion": clientVersion,
+                    "deviceMake": "Apple",
+                    "deviceModel": "RealityDevice17,1",
+                    "osName": "visionOS",
+                    "osVersion": "26.5.23O471",
+                    "hl": "en",
+                    "gl": "IN"
+                ]
+            ]
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        if let (data, _) = try? await URLSession.shared.data(for: req),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let vd = (json["responseContext"] as? [String: Any])?["visitorData"] as? String,
+           vd.count > 100 {
+            cachedVisitorData = vd
+            visitorExpires = Date().addingTimeInterval(1800)
+            return vd
+        }
+        return cachedVisitorData
+    }
 
     private static func dataWithRetry(for request: URLRequest, retries: Int = 2) async throws -> (Data, URLResponse) {
         var lastError: Error?
@@ -128,25 +169,29 @@ enum InnerTubeService {
         if let hit = detailCache[videoId], hit.expires > Date() {
             return hit.detail
         }
+        let vd = await fetchVisitorData()
         let url = URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false")!
         var req = URLRequest(url: url, timeoutInterval: 12)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(iosUserAgent, forHTTPHeaderField: "User-Agent")
+        if !vd.isEmpty {
+            req.setValue(vd, forHTTPHeaderField: "X-Goog-Visitor-Id")
+        }
 
+        var clientDict: [String: Any] = [
+            "clientName": clientName,
+            "clientVersion": clientVersion,
+            "deviceMake": "Apple",
+            "deviceModel": "RealityDevice17,1",
+            "osName": "visionOS",
+            "osVersion": "26.5.23O471",
+            "hl": "en",
+            "gl": "IN"
+        ]
+        if !vd.isEmpty { clientDict["visitorData"] = vd }
         let body: [String: Any] = [
-            "context": [
-                "client": [
-                    "clientName": "IOS",
-                    "clientVersion": "20.11.6",
-                    "deviceMake": "Apple",
-                    "deviceModel": "iPhone10,4",
-                    "osName": "iOS",
-                    "osVersion": "16.7.7.20H330",
-                    "hl": "en",
-                    "gl": "IN"
-                ]
-            ],
+            "context": ["client": clientDict],
             "videoId": videoId
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)

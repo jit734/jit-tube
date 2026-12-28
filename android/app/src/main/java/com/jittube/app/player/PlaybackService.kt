@@ -230,14 +230,14 @@ class PlaybackService : MediaSessionService() {
                 if (audio != null) {
                     PlayerStore.audioOnly = true
                     playDetails(details, audioOnly = true, audioStream = audio, startPositionMs = pos, resetFallback = false)
-                    onErrorFallbackCallback?.invoke("Switched to Audio-Only for smooth playback")
+                    onErrorFallbackCallback?.invoke("Switched to Audio-Only (${error.errorCodeName})")
                 } else {
-                    onErrorFallbackCallback?.invoke("Stream unavailable — playing next")
+                    onErrorFallbackCallback?.invoke("Playback error (${error.errorCodeName}) — skipping")
                     if (PlayerStore.autoplay) playNextInQueue()
                 }
             }
             else -> {
-                onErrorFallbackCallback?.invoke("Stream failed — skipping to next")
+                onErrorFallbackCallback?.invoke("Stream failed (${error.errorCodeName}) — skipping to next")
                 if (PlayerStore.autoplay) playNextInQueue()
             }
         }
@@ -347,6 +347,11 @@ class PlaybackService : MediaSessionService() {
             ?: details.audioStreams.firstOrNull()
 
         val mediaSource: MediaSource = when {
+            // In Video Mode (Auto), native HLS manifest plays 100% uncapped with instant adaptive quality & zero 403!
+            !audioOnly && details.hlsUrl.isNotBlank() && videoStream == null -> {
+                HlsMediaSource.Factory(dsFactory)
+                    .createMediaSource(MediaItem.Builder().setUri(details.hlsUrl).setMediaMetadata(metadata).build())
+            }
             details.isLive && details.hlsUrl.isNotBlank() -> {
                 HlsMediaSource.Factory(dsFactory)
                     .createMediaSource(MediaItem.Builder().setUri(details.hlsUrl).setMediaMetadata(metadata).build())
@@ -365,6 +370,10 @@ class PlaybackService : MediaSessionService() {
             videoStream != null -> {
                 ProgressiveMediaSource.Factory(dsFactory)
                     .createMediaSource(MediaItem.Builder().setUri(videoStream.url).setMediaMetadata(metadata).build())
+            }
+            details.hlsUrl.isNotBlank() -> {
+                HlsMediaSource.Factory(dsFactory)
+                    .createMediaSource(MediaItem.Builder().setUri(details.hlsUrl).setMediaMetadata(metadata).build())
             }
             details.muxedStreams.isNotEmpty() -> {
                 ProgressiveMediaSource.Factory(dsFactory)

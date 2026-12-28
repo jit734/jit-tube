@@ -211,8 +211,12 @@ final class PlayerManager: ObservableObject {
                 self.selectedAudioOption = bestAudio
                 self.selectedVideoOption = defaultVideo
 
+                // In Video Mode, prefer native Apple HLS manifest (1 single stream, instant start, 100% uncapped, zero sync drift!)
+                let useHLS = !self.isAudioOnly && (detail.hlsURL?.isEmpty == false)
                 let audioItem: AVPlayerItem?
-                if let audioOpt = bestAudio {
+                if useHLS, let hls = detail.hlsURL {
+                    audioItem = makePlayerItem(urlString: hls)
+                } else if let audioOpt = bestAudio {
                     audioItem = makePlayerItem(urlString: audioOpt.url)
                 } else if let hls = detail.hlsURL {
                     audioItem = makePlayerItem(urlString: hls)
@@ -256,7 +260,10 @@ final class PlayerManager: ObservableObject {
                 self.audioPlayer.volume = 1.0
                 self.audioPlayer.isMuted = false
 
-                if !self.isAudioOnly, let vOpt = defaultVideo, let vItem = makePlayerItem(urlString: vOpt.url) {
+                if useHLS {
+                    // HLS carries both video + audio in audioPlayer! Render it cleanly on WatchView.
+                    self.videoPlayer.replaceCurrentItem(with: nil)
+                } else if !self.isAudioOnly, let vOpt = defaultVideo, let vItem = makePlayerItem(urlString: vOpt.url) {
                     self.videoPlayer.replaceCurrentItem(with: vItem)
                     self.videoPlayer.isMuted = true
                     self.videoPlayer.play()
@@ -319,6 +326,24 @@ final class PlayerManager: ObservableObject {
     func setAudioOnly(_ enabled: Bool) {
         guard isAudioOnly != enabled else { return }
         isAudioOnly = enabled
+        // If playing native HLS, keep audioPlayer streaming uninterrupted (WatchView switches to audioStage!)
+        if let hls = currentDetail?.hlsURL, !hls.isEmpty, videoPlayer.currentItem == nil {
+            if enabled {
+                if let aOpt = selectedAudioOption ?? currentDetail?.audioOptions.first,
+                   let aItem = makePlayerItem(urlString: aOpt.url) {
+                    let t = audioPlayer.currentTime()
+                    audioPlayer.replaceCurrentItem(with: aItem)
+                    audioPlayer.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
+                    if isPlaying { audioPlayer.play() }
+                }
+            } else if let hItem = makePlayerItem(urlString: hls) {
+                let t = audioPlayer.currentTime()
+                audioPlayer.replaceCurrentItem(with: hItem)
+                audioPlayer.seek(to: t, toleranceBefore: .zero, toleranceAfter: .zero)
+                if isPlaying { audioPlayer.play() }
+            }
+            return
+        }
         let t = audioPlayer.currentTime()
         if enabled {
             videoPlayer.pause()

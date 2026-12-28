@@ -1,12 +1,14 @@
 {
-  "version": "1.2.4",
-  "versionCode": 7,
-  "announcement": "JIT TUBE v1.2.4 Live! Fixed audio/video playback on iOS & Android.",
+  "version": "1.3.0",
+  "versionCode": 8,
+  "announcement": "JIT TUBE v1.3.0 Live! Full-song playback fixed (VISIONOS + HLS + Audio-Only).",
   "innertube": {
-    "iosClientVersion": "20.11.6",
-    "iosUserAgent": "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)",
-    "iosDeviceModel": "iPhone10,4",
-    "iosOsVersion": "16.7.7.20H330"
+    "clientName": "VISIONOS",
+    "clientVersion": "1.02",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+    "deviceModel": "RealityDevice17,1",
+    "osName": "visionOS",
+    "osVersion": "26.5.23O471"
   },
   "player": {
     "defaultVideoHeight": 720,

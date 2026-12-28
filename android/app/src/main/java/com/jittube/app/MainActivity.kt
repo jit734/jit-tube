@@ -234,9 +234,11 @@ class MainActivity : AppCompatActivity() {
             val details = PlayerStore.currentDetails
             val pos = svc?.getExoPlayer()?.currentPosition ?: 0L
             if (svc != null && details != null) {
-                val chosenVideo = if (next) null else details.videoOnlyStreams.firstOrNull { it.height <= 720 }
-                    ?: details.videoOnlyStreams.lastOrNull()
-                    ?: details.muxedStreams.firstOrNull()
+                val chosenVideo = if (next || details.hlsUrl.isNotBlank()) null else (
+                    details.videoOnlyStreams.firstOrNull { it.height <= 720 }
+                        ?: details.videoOnlyStreams.lastOrNull()
+                        ?: details.muxedStreams.firstOrNull()
+                )
                 svc.playDetails(details, audioOnly = next, videoStream = chosenVideo, startPositionMs = pos)
             }
             Toast.makeText(

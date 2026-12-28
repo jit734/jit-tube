@@ -50,7 +50,7 @@ jobs:
           plutil -extract UIBackgroundModes raw "Payload/JIT TUBE.app/Info.plist" | grep -q "1"
           plutil -extract NSMicrophoneUsageDescription raw "Payload/JIT TUBE.app/Info.plist"
           plutil -extract NSSpeechRecognitionUsageDescription raw "Payload/JIT TUBE.app/Info.plist"
-          plutil -extract CFBundleShortVersionString raw "Payload/JIT TUBE.app/Info.plist" | grep -q "1.2.4"
+          plutil -extract CFBundleShortVersionString raw "Payload/JIT TUBE.app/Info.plist" | grep -q "1.3.0"
           test -d "Payload/JIT TUBE.app/LaunchScreen.storyboardc"
           test -f "Payload/JIT TUBE.app/Assets.car"
           zip -r9 JIT-TUBE.ipa Payload

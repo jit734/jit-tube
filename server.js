@@ -183,7 +183,7 @@ async function resolveIosStreams(videoId, forceRefresh = false) {
   }
 
   const yt = await getYT();
-  const info = await yt.getBasicInfo(videoId, { client: 'IOS' });
+  const info = await yt.getBasicInfo(videoId, { client: 'VISIONOS' });
   const status = info.playability_status?.status || 'UNKNOWN';
   const reason = info.playability_status?.reason || '';
   const sd = info.streaming_data || {};

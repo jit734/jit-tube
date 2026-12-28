@@ -312,7 +312,9 @@ class WatchActivity : AppCompatActivity() {
                 library.addHistory(updatedCard)
 
                 selectedAudioOption = details.audioStreams.firstOrNull()
-                selectedVideoOption = pickBestVideo(details, PlayerStore.selectedVideoHeight)
+                // Use native HLS (null videoStream) by default when available:
+                // instant start, adaptive 144p-4K, ZERO HTTP 403, perfect A/V sync!
+                selectedVideoOption = if (details.hlsUrl.isNotBlank()) null else pickBestVideo(details, PlayerStore.selectedVideoHeight)
 
                 bindDetailsUI(details)
                 waitAndStartPlayback(details, PlayerStore.audioOnly, 0L)
@@ -395,7 +397,7 @@ class WatchActivity : AppCompatActivity() {
         val qText = if (isAudio) {
             "Audio ${selectedAudioOption?.bitrateKbps ?: 128}k"
         } else {
-            selectedVideoOption?.label ?: "Auto"
+            selectedVideoOption?.label ?: if (currentDetails?.hlsUrl?.isNotBlank() == true) "Auto HD" else "Auto"
         }
         binding.btnQuality.text = qText
         binding.audioBadge.text = "AUDIO ONLY • ${selectedAudioOption?.bitrateKbps ?: 128} KBPS • BACKGROUND ON"

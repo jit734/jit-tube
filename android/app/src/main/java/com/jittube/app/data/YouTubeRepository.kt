@@ -45,10 +45,14 @@ object YouTubeRepository {
     )
 
     @Volatile var announcement: String = ""
-    @Volatile var iosClientVersion: String = "20.11.6"
-    @Volatile var iosUserAgent: String = "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)"
-    @Volatile var iosDeviceModel: String = "iPhone10,4"
-    @Volatile var iosOsVersion: String = "16.7.7.20H330"
+    @Volatile var clientName: String = "VISIONOS"
+    @Volatile var clientVersion: String = "1.02"
+    @Volatile var clientUserAgent: String = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+    @Volatile var clientDeviceModel: String = "RealityDevice17,1"
+    @Volatile var clientOsName: String = "visionOS"
+    @Volatile var clientOsVersion: String = "26.5.23O471"
+    @Volatile private var cachedVisitorData: String = ""
+    @Volatile private var visitorDataExpiresAt: Long = 0L
 
     private const val SEARCH_TTL_MS = 8 * 60 * 1000L
     private const val STREAM_TTL_MS = 25 * 60 * 1000L
@@ -86,14 +90,12 @@ object YouTubeRepository {
                 announcement = json.optString("announcement", "")
 
                 json.optJSONObject("innertube")?.let { it ->
-                    val ver = it.optString("iosClientVersion")
-                    val ua = it.optString("iosUserAgent")
-                    val model = it.optString("iosDeviceModel")
-                    val osVer = it.optString("iosOsVersion")
-                    if (ver.isNotBlank()) iosClientVersion = ver
-                    if (ua.isNotBlank()) iosUserAgent = ua
-                    if (model.isNotBlank()) iosDeviceModel = model
-                    if (osVer.isNotBlank()) iosOsVersion = osVer
+                    it.optString("clientName").takeIf { s -> s.isNotBlank() }?.let { clientName = it }
+                    it.optString("clientVersion").takeIf { s -> s.isNotBlank() }?.let { clientVersion = it }
+                    it.optString("userAgent").takeIf { s -> s.isNotBlank() }?.let { clientUserAgent = it }
+                    it.optString("deviceModel").takeIf { s -> s.isNotBlank() }?.let { clientDeviceModel = it }
+                    it.optString("osName").takeIf { s -> s.isNotBlank() }?.let { clientOsName = it }
+                    it.optString("osVersion").takeIf { s -> s.isNotBlank() }?.let { clientOsVersion = it }
                 }
 
                 json.optJSONArray("categories")?.let { arr ->
@@ -368,31 +370,77 @@ object YouTubeRepository {
         streamCache[url] = CacheEntry(details, System.currentTimeMillis() + STREAM_TTL_MS)
     }
 
+    private fun fetchVisitorData(forceRefresh: Boolean = false): String {
+        if (!forceRefresh && cachedVisitorData.length > 100 && visitorDataExpiresAt > System.currentTimeMillis()) {
+            return cachedVisitorData
+        }
+        return try {
+            val body = JSONObject().apply {
+                put("context", JSONObject().apply {
+                    put("client", JSONObject().apply {
+                        put("clientName", clientName)
+                        put("clientVersion", clientVersion)
+                        put("deviceMake", "Apple")
+                        put("deviceModel", clientDeviceModel)
+                        put("osName", clientOsName)
+                        put("osVersion", clientOsVersion)
+                        put("hl", "en")
+                        put("gl", "IN")
+                    })
+                })
+            }.toString().toRequestBody("application/json".toMediaType())
+
+            val req = Request.Builder()
+                .url("https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false")
+                .post(body)
+                .header("Content-Type", "application/json")
+                .header("User-Agent", clientUserAgent)
+                .build()
+
+            OkHttpDownloader.getInstance().client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return ""
+                val json = JSONObject(res.body?.string() ?: return "")
+                val vd = json.optJSONObject("responseContext")?.optString("visitorData") ?: ""
+                if (vd.length > 100) {
+                    cachedVisitorData = vd
+                    visitorDataExpiresAt = System.currentTimeMillis() + 30 * 60 * 1000L
+                }
+                vd
+            }
+        } catch (_: Throwable) {
+            cachedVisitorData
+        }
+    }
+
     private fun fetchFastInnerTubePlayer(videoId: String, videoUrl: String): VideoDetails? {
+        val visitorData = fetchVisitorData()
         val body = JSONObject().apply {
             put("context", JSONObject().apply {
                 put("client", JSONObject().apply {
-                    put("clientName", "IOS")
-                    put("clientVersion", iosClientVersion)
+                    put("clientName", clientName)
+                    put("clientVersion", clientVersion)
                     put("deviceMake", "Apple")
-                    put("deviceModel", iosDeviceModel)
-                    put("osName", "iOS")
-                    put("osVersion", iosOsVersion)
+                    put("deviceModel", clientDeviceModel)
+                    put("osName", clientOsName)
+                    put("osVersion", clientOsVersion)
                     put("hl", "en")
                     put("gl", "IN")
+                    if (visitorData.isNotBlank()) put("visitorData", visitorData)
                 })
             })
             put("videoId", videoId)
         }.toString().toRequestBody("application/json".toMediaType())
 
-        val req = Request.Builder()
+        val reqBuilder = Request.Builder()
             .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
             .post(body)
             .header("Content-Type", "application/json")
-            .header("User-Agent", iosUserAgent)
-            .build()
+            .header("User-Agent", clientUserAgent)
+        if (visitorData.isNotBlank()) {
+            reqBuilder.header("X-Goog-Visitor-Id", visitorData)
+        }
 
-        OkHttpDownloader.getInstance().client.newCall(req).execute().use { res ->
+        OkHttpDownloader.getInstance().client.newCall(reqBuilder.build()).execute().use { res ->
             if (!res.isSuccessful) return null
             val json = JSONObject(res.body?.string() ?: return null)
             val status = json.optJSONObject("playabilityStatus")?.optString("status") ?: ""
@@ -592,5 +640,6 @@ object YouTubeRepository {
 
     fun invalidateStream(videoUrl: String) {
         streamCache.remove(videoUrl)
+        visitorDataExpiresAt = 0L
     }
 }
