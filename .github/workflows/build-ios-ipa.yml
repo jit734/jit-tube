@@ -44,7 +44,13 @@ jobs:
         run: |
           mkdir -p Payload
           cp -r "ios/build/Build/Products/Release-iphoneos/JIT TUBE.app" Payload/
-          ls -la "Payload/JIT TUBE.app"
+          echo "=== Verifying compiled Info.plist ==="
+          plutil -p "Payload/JIT TUBE.app/Info.plist"
+          plutil -extract UILaunchStoryboardName raw "Payload/JIT TUBE.app/Info.plist" | grep -q "LaunchScreen"
+          plutil -extract UIBackgroundModes raw "Payload/JIT TUBE.app/Info.plist" | grep -q "1"
+          plutil -extract NSMicrophoneUsageDescription raw "Payload/JIT TUBE.app/Info.plist"
+          plutil -extract NSSpeechRecognitionUsageDescription raw "Payload/JIT TUBE.app/Info.plist"
+          plutil -extract CFBundleShortVersionString raw "Payload/JIT TUBE.app/Info.plist" | grep -q "1.2.3"
           test -d "Payload/JIT TUBE.app/LaunchScreen.storyboardc"
           test -f "Payload/JIT TUBE.app/Assets.car"
           zip -r9 JIT-TUBE.ipa Payload

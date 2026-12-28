@@ -7,8 +7,8 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     PRODUCT_NAME: "JIT TUBE"
-    MARKETING_VERSION: "1.2.2"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "1.2.3"
+    CURRENT_PROJECT_VERSION: "6"
     CODE_SIGNING_ALLOWED: NO
     CODE_SIGNING_REQUIRED: NO
     CODE_SIGNING_IDENTITY: ""
@@ -18,8 +18,8 @@ targets:
     platform: iOS
     sources:
       - path: JITTUBE
-    info:
-      path: JITTUBE/Info.plist
+        excludes:
+          - "Info.plist"
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jittube.app
@@ -27,3 +27,5 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: "1.2.3"
+        CURRENT_PROJECT_VERSION: "6"
