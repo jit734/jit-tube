@@ -32,7 +32,7 @@ data class UpdateInfo(
 )
 
 object UpdateChecker {
-    const val CURRENT_VERSION = "1.1.0"
+    const val CURRENT_VERSION = "1.2.0"
 
     suspend fun fetchLatestUpdate(repoSlug: String): UpdateInfo? = withContext(Dispatchers.IO) {
         val clean = repoSlug.trim().removePrefix("https://github.com/").removeSuffix("/")

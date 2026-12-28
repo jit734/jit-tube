@@ -1,5 +1,7 @@
 package com.jittube.app.data
 
+import okhttp3.ConnectionPool
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -47,7 +49,7 @@ class OkHttpDownloader private constructor(
 
         client.newCall(requestBuilder.build()).execute().use { response ->
             if (response.code == 429) {
-                throw ReCaptchaException("Rate limited by YouTube (try again in a moment)", url)
+                throw ReCaptchaException("Too many requests — retrying shortly", url)
             }
             val responseBody = response.body?.string() ?: ""
             val latestUrl = response.request.url.toString()
@@ -68,16 +70,45 @@ class OkHttpDownloader private constructor(
         @Volatile
         private var instance: OkHttpDownloader? = null
 
+        private val retryInterceptor = Interceptor { chain ->
+            val req = chain.request()
+            var lastErr: IOException? = null
+            var attempt = 0
+            while (attempt < 3) {
+                try {
+                    val res = chain.proceed(req)
+                    if (res.code == 502 || res.code == 503 || res.code == 504) {
+                        res.close()
+                        attempt++
+                        if (attempt < 3) {
+                            try { Thread.sleep(300L * attempt) } catch (_: InterruptedException) {}
+                            continue
+                        }
+                    }
+                    return@Interceptor res
+                } catch (e: IOException) {
+                    lastErr = e
+                    attempt++
+                    if (attempt < 3) {
+                        try { Thread.sleep(300L * attempt) } catch (_: InterruptedException) {}
+                    }
+                }
+            }
+            throw lastErr ?: IOException("Network error")
+        }
+
         fun getInstance(): OkHttpDownloader {
             return instance ?: synchronized(this) {
                 instance ?: OkHttpDownloader(
                     OkHttpClient.Builder()
-                        .connectTimeout(12, TimeUnit.SECONDS)
-                        .readTimeout(20, TimeUnit.SECONDS)
-                        .writeTimeout(15, TimeUnit.SECONDS)
+                        .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+                        .connectTimeout(8, TimeUnit.SECONDS)
+                        .readTimeout(16, TimeUnit.SECONDS)
+                        .writeTimeout(12, TimeUnit.SECONDS)
                         .retryOnConnectionFailure(true)
                         .followRedirects(true)
                         .followSslRedirects(true)
+                        .addInterceptor(retryInterceptor)
                         .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
                         .build()
                 ).also { instance = it }

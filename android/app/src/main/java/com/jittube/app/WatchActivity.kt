@@ -377,7 +377,12 @@ class WatchActivity : AppCompatActivity() {
         binding.audioAuthor.text = details.uploader
         if (details.thumbnailUrl.isNotBlank()) binding.audioCover.load(details.thumbnailUrl) { crossfade(150) }
         binding.btnLike.text = if (library.isLiked(details.url)) "Liked ✓" else "Like"
-        relatedAdapter.submitList(details.related)
+        val upcoming = if (details.related.isNotEmpty()) {
+            details.related
+        } else {
+            PlayerStore.queue.filter { it.url != details.url }
+        }
+        relatedAdapter.submitList(upcoming)
         updateModeUI()
         updateQueueButtons()
     }

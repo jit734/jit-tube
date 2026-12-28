@@ -32,6 +32,26 @@ enum InnerTubeService {
     private static var searchCache: [String: (items: [VideoItem], expires: Date)] = [:]
     private static var detailCache: [String: (detail: VideoDetail, expires: Date)] = [:]
 
+    private static func dataWithRetry(for request: URLRequest, retries: Int = 2) async throws -> (Data, URLResponse) {
+        var lastError: Error?
+        for attempt in 0...retries {
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                if let http = response as? HTTPURLResponse, (502...504).contains(http.statusCode), attempt < retries {
+                    try? await Task.sleep(nanoseconds: UInt64(300_000_000 * (attempt + 1)))
+                    continue
+                }
+                return (data, response)
+            } catch {
+                lastError = error
+                if attempt < retries {
+                    try? await Task.sleep(nanoseconds: UInt64(350_000_000 * (attempt + 1)))
+                }
+            }
+        }
+        throw lastError ?? InnerTubeError.badResponse
+    }
+
     static func search(query: String) async throws -> [VideoItem] {
         let cacheKey = query.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         if let hit = searchCache[cacheKey], hit.expires > Date() {
@@ -54,7 +74,7 @@ enum InnerTubeService {
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await dataWithRetry(for: req)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw InnerTubeError.badResponse
@@ -131,7 +151,7 @@ enum InnerTubeService {
         ]
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await dataWithRetry(for: req)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw InnerTubeError.badResponse

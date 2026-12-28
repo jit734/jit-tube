@@ -211,6 +211,61 @@ struct WatchView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                         .padding(.horizontal)
                     }
+
+                    // Up Next Queue (Continuous Playlist)
+                    let upcoming = player.queue.filter { $0.id != player.currentItem?.id }
+                    if !upcoming.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("Up Next")
+                                    .font(.headline)
+                                    .foregroundStyle(.white)
+                                Spacer()
+                                Toggle("Autoplay", isOn: $player.autoplay)
+                                    .labelsHidden()
+                                    .tint(Color(red: 1, green: 0, blue: 0.2))
+                                Text("Autoplay")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal)
+
+                            LazyVStack(spacing: 12) {
+                                ForEach(upcoming.prefix(15)) { item in
+                                    Button {
+                                        library.addHistory(item)
+                                        player.play(item: item)
+                                    } label: {
+                                        HStack(spacing: 10) {
+                                            AsyncImage(url: URL(string: item.thumbnailURL)) { img in
+                                                img.resizable().scaledToFill()
+                                            } placeholder: {
+                                                Color(white: 0.16)
+                                            }
+                                            .frame(width: 124, height: 70)
+                                            .clipShape(RoundedRectangle(cornerRadius: 8))
+
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(item.title)
+                                                    .font(.subheadline.weight(.semibold))
+                                                    .foregroundStyle(.white)
+                                                    .lineLimit(2)
+                                                    .multilineTextAlignment(.leading)
+                                                Text(item.subtitle)
+                                                    .font(.caption)
+                                                    .foregroundStyle(.secondary)
+                                                    .lineLimit(1)
+                                            }
+                                            Spacer()
+                                        }
+                                        .padding(.horizontal)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
                 }
                 .padding(.vertical)
             }

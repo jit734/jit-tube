@@ -46,7 +46,7 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $player.showWatchSheet) {
+        .fullScreenCover(isPresented: $player.showWatchSheet) {
             WatchView()
                 .environmentObject(player)
                 .environmentObject(library)

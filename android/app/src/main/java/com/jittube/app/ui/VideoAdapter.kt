@@ -3,6 +3,8 @@ package com.jittube.app.ui
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
 import coil.transform.CircleCropTransformation
@@ -14,17 +16,15 @@ import com.jittube.app.databinding.ItemVideoBinding
 class VideoAdapter(
     private val compact: Boolean = false,
     private val onClick: (VideoCard) -> Unit
-) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+) : ListAdapter<VideoCard, RecyclerView.ViewHolder>(DiffCallback) {
 
-    private val items = mutableListOf<VideoCard>()
+    object DiffCallback : DiffUtil.ItemCallback<VideoCard>() {
+        override fun areItemsTheSame(oldItem: VideoCard, newItem: VideoCard): Boolean =
+            oldItem.url == newItem.url
 
-    fun submitList(newItems: List<VideoCard>) {
-        items.clear()
-        items.addAll(newItems)
-        notifyDataSetChanged()
+        override fun areContentsTheSame(oldItem: VideoCard, newItem: VideoCard): Boolean =
+            oldItem == newItem
     }
-
-    override fun getItemCount(): Int = items.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
@@ -36,7 +36,7 @@ class VideoAdapter(
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        val item = items[position]
+        val item = getItem(position)
         if (holder is FullVH) holder.bind(item)
         if (holder is CompactVH) holder.bind(item)
     }
@@ -49,13 +49,16 @@ class VideoAdapter(
             b.durationBadge.text = dur
             b.durationBadge.visibility = if (dur.isNotBlank()) View.VISIBLE else View.GONE
             if (item.thumbnailUrl.isNotBlank()) {
-                b.thumb.load(item.thumbnailUrl) { crossfade(150) }
+                b.thumb.load(item.thumbnailUrl) {
+                    crossfade(120)
+                    memoryCacheKey(item.thumbnailUrl)
+                }
             } else {
                 b.thumb.setImageDrawable(null)
             }
             if (item.avatarUrl.isNotBlank()) {
                 b.avatar.load(item.avatarUrl) {
-                    crossfade(150)
+                    crossfade(120)
                     transformations(CircleCropTransformation())
                 }
             } else {
@@ -72,7 +75,14 @@ class VideoAdapter(
             val dur = if (item.isLive) "LIVE" else Formatters.duration(item.durationSec)
             b.relDuration.text = dur
             b.relDuration.visibility = if (dur.isNotBlank()) View.VISIBLE else View.GONE
-            b.relThumb.load(item.thumbnailUrl) { crossfade(true) }
+            if (item.thumbnailUrl.isNotBlank()) {
+                b.relThumb.load(item.thumbnailUrl) {
+                    crossfade(120)
+                    memoryCacheKey(item.thumbnailUrl)
+                }
+            } else {
+                b.relThumb.setImageDrawable(null)
+            }
             b.root.setOnClickListener { onClick(item) }
         }
     }

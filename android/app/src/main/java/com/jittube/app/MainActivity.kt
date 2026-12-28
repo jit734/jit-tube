@@ -79,6 +79,11 @@ class MainActivity : AppCompatActivity() {
         PlayerStore.audioOnly = library.getDefaultAudioOnly()
         PlayerStore.autoplay = library.getAutoplay()
 
+        // Pre-warm PlaybackService immediately so first song tap starts INSTANTLY!
+        try {
+            startService(Intent(this, PlaybackService::class.java))
+        } catch (_: Exception) { /* ignore */ }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
@@ -110,7 +115,21 @@ class MainActivity : AppCompatActivity() {
 
         updateModeChip()
         loadFeed(currentQuery)
+        syncRemoteConfig()
         checkUpdateSilently()
+    }
+
+    private fun syncRemoteConfig() {
+        lifecycleScope.launch {
+            val updated = YouTubeRepository.refreshRemoteConfig()
+            if (updated && !isFinishing && !isDestroyed) {
+                setupCategoryChips()
+                val msg = YouTubeRepository.announcement
+                if (msg.isNotBlank()) {
+                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     override fun onStart() {
@@ -413,6 +432,8 @@ class MainActivity : AppCompatActivity() {
                 if (isFinishing || isDestroyed) return@launch
                 lastFeedResults = results
                 adapter.submitList(results)
+                // Prefetch top 2 songs so tapping them plays INSTANTLY!
+                results.take(2).forEach { YouTubeRepository.prefetchStream(it.url) }
                 binding.emptyText.text = "No videos found."
                 binding.emptyText.visibility = if (results.isEmpty()) View.VISIBLE else View.GONE
                 if (autoPlayTop && results.isNotEmpty()) {

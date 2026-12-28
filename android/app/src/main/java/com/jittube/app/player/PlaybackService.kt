@@ -121,10 +121,10 @@ class PlaybackService : MediaSessionService() {
         instance = this
 
         val dataSourceFactory = OkHttpDataSource.Factory(OkHttpDownloader.getInstance().client)
-            .setUserAgent(OkHttpDownloader.USER_AGENT)
+            .setUserAgent(YouTubeRepository.iosUserAgent)
 
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(12_000, 45_000, 800, 1_600)
+            .setBufferDurationsMs(10_000, 40_000, 400, 1_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -342,7 +342,7 @@ class PlaybackService : MediaSessionService() {
             .build()
 
         val dsFactory = OkHttpDataSource.Factory(OkHttpDownloader.getInstance().client)
-            .setUserAgent(OkHttpDownloader.USER_AGENT)
+            .setUserAgent(YouTubeRepository.iosUserAgent)
 
         val chosenAudio = audioStream
             ?: details.audioStreams.getOrNull(PlayerStore.selectedAudioIndex)
@@ -388,6 +388,9 @@ class PlaybackService : MediaSessionService() {
             exo.prepare()
             exo.playWhenReady = true
             PlayerStore.notifyChanged()
+            // Prefetch next song in queue for instant zero-gap transitions!
+            val nextIdx = PlayerStore.queueIndex + 1
+            PlayerStore.queue.getOrNull(nextIdx)?.let { YouTubeRepository.prefetchStream(it.url) }
         } catch (e: Exception) {
             onErrorFallbackCallback?.invoke("Playback error: ${e.message}")
         }

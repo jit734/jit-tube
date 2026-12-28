@@ -1,0 +1,29 @@
+{
+  "version": "1.2.0",
+  "versionCode": 3,
+  "announcement": "",
+  "innertube": {
+    "iosClientVersion": "20.11.6",
+    "iosUserAgent": "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)",
+    "iosDeviceModel": "iPhone10,4",
+    "iosOsVersion": "16.7.7.20H330"
+  },
+  "player": {
+    "defaultVideoHeight": 720,
+    "bufferForPlaybackMs": 400
+  },
+  "categories": [
+    { "label": "All", "query": "trending music videos india 2026" },
+    { "label": "Music", "query": "top hindi bengali hit songs official video" },
+    { "label": "Bengali", "query": "best bengali songs latest hits" },
+    { "label": "Arijit Singh", "query": "arijit singh best songs jukebox official" },
+    { "label": "Hindi Hits", "query": "bollywood superhit songs 2025 2026" },
+    { "label": "Lo-Fi", "query": "hindi bengali lofi chill beats playlist" },
+    { "label": "DJ Remix", "query": "bengali hindi dj remix party songs" },
+    { "label": "Gaming", "query": "gaming india gameplay highlights" },
+    { "label": "Podcasts", "query": "best indian podcast hindi bengali" },
+    { "label": "Tech", "query": "latest smartphone tech review india" },
+    { "label": "Comedy", "query": "indian comedy standup funny video" },
+    { "label": "Sports", "query": "cricket highlights india match" }
+  ]
+}
