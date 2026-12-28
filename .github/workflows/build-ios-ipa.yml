@@ -44,6 +44,9 @@ jobs:
         run: |
           mkdir -p Payload
           cp -r "ios/build/Build/Products/Release-iphoneos/JIT TUBE.app" Payload/
+          ls -la "Payload/JIT TUBE.app"
+          test -d "Payload/JIT TUBE.app/LaunchScreen.storyboardc"
+          test -f "Payload/JIT TUBE.app/Assets.car"
           zip -r9 JIT-TUBE.ipa Payload
           rm -rf Payload
           ls -lh JIT-TUBE.ipa
